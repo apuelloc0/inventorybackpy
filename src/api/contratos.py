@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 from pydantic import BaseModel
-from datetime import date
+from datetime import date, datetime
 from ..models import tablas
 from ..models.database import SessionLocal
 from ..middleware.auth_middleware import get_current_user
@@ -30,6 +30,12 @@ class ProductoSummary(BaseModel):
     class Config:
         from_attributes = True
 
+class UsuarioSummary(BaseModel):
+    id: int
+    username: str
+    class Config:
+        from_attributes = True
+
 class ContratoCreate(BaseModel):
     cliente_id: int
     producto_id: int
@@ -45,13 +51,17 @@ class ContratoResponse(BaseModel):
     monto_total: float
     saldo_restante: float
     cuotas: int
+    cuotas_restantes: int
     frecuencia_pago: str
     fecha_inicio: date
     estatus: str
+    createdAt: datetime
+    registrado_por: Optional[int] = None
     
     # Datos anidados para mostrar en la tabla del frontend
     cliente: Optional[ClienteSummary] = None
     producto: Optional[ProductoSummary] = None
+    usuario: Optional[UsuarioSummary] = None
 
     class Config:
         from_attributes = True
@@ -73,7 +83,8 @@ def crear_contrato(contrato: ContratoCreate, db: Session = Depends(get_db), curr
     nuevo_contrato = tablas.Contrato(
         **contrato.dict(),
         saldo_restante=contrato.monto_total,
-        estatus="activo"
+        estatus="activo",
+        registrado_por=current_user.id
     )
     db.add(nuevo_contrato)
     
@@ -84,6 +95,21 @@ def crear_contrato(contrato: ContratoCreate, db: Session = Depends(get_db), curr
     db.refresh(nuevo_contrato)
     return nuevo_contrato
 
+@router.get("/{id}", response_model=ContratoResponse)
+def obtener_contrato(id: int, db: Session = Depends(get_db), current_user: tablas.Usuario = Depends(get_current_user)):
+    contrato = db.query(tablas.Contrato).options(
+        joinedload(tablas.Contrato.cliente),
+        joinedload(tablas.Contrato.producto),
+        joinedload(tablas.Contrato.usuario)
+    ).filter(tablas.Contrato.id == id).first()
+    if not contrato:
+        raise HTTPException(status_code=404, detail="Contrato no encontrado")
+    return contrato
+
 @router.get("", response_model=List[ContratoResponse])
 def listar_contratos(db: Session = Depends(get_db), current_user: tablas.Usuario = Depends(get_current_user)):
-    return db.query(tablas.Contrato).all()
+    return db.query(tablas.Contrato).options(
+        joinedload(tablas.Contrato.cliente),
+        joinedload(tablas.Contrato.producto),
+        joinedload(tablas.Contrato.usuario)
+    ).all()

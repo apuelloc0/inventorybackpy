@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List
+from datetime import datetime
 from pydantic import BaseModel
 from ..models import tablas
 from ..models.database import SessionLocal
@@ -23,10 +24,15 @@ class AbonoResponse(BaseModel):
     id: int
     contrato_id: int
     monto_pagado: float
+    fecha_pago: datetime
     class Config:
         from_attributes = True
 
-@router.post("/", response_model=AbonoResponse, status_code=status.HTTP_201_CREATED)
+@router.get("", response_model=List[AbonoResponse])
+def listar_abonos(db: Session = Depends(get_db), current_user: tablas.Usuario = Depends(get_current_user)):
+    return db.query(tablas.Abono).all()
+
+@router.post("", response_model=AbonoResponse, status_code=status.HTTP_201_CREATED)
 def registrar_abono(abono: AbonoCreate, db: Session = Depends(get_db), current_user: tablas.Usuario = Depends(get_current_user)):
     contrato = db.query(tablas.Contrato).filter(tablas.Contrato.id == abono.contrato_id).first()
     if not contrato:

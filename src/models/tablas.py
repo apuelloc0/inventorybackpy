@@ -3,6 +3,7 @@ from sqlalchemy.orm import relationship
 from .database import Base
 import datetime
 import enum
+import math
 
 # Definimos las opciones fijas (Enums) para evitar errores de escritura
 class TipoProducto(str, enum.Enum):
@@ -50,8 +51,11 @@ class Producto(Base):
     id = Column(Integer, primary_key=True, index=True)
     nombre = Column(String, index=True)
     sku = Column(String, unique=True, index=True)
-    tipo = Column(SqlEnum(TipoProducto))
-    estado = Column(SqlEnum(EstadoProducto), default=EstadoProducto.disponible)
+    tipo = Column(String) # Cambiado a String para mayor flexibilidad
+    categoria = Column(String, nullable=True)
+    precio_referencia = Column(Float, default=0.0)
+    descripcion = Column(String, nullable=True)
+    estado = Column(String, default="disponible") # Cambiado a String para permitir "baja"
     createdAt = Column(DateTime, default=datetime.datetime.utcnow)
 
     # Relación: Un producto puede estar en un contrato (si se vende)
@@ -68,11 +72,21 @@ class Contrato(Base):
     fecha_inicio = Column(Date)
     saldo_restante = Column(Float)
     estatus = Column(SqlEnum(EstatusContrato), default=EstatusContrato.activo)
+    registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
     createdAt = Column(DateTime, default=datetime.datetime.utcnow)
+
+    @property
+    def cuotas_restantes(self):
+        if not self.monto_total or not self.cuotas:
+            return 0
+        monto_cuota = self.monto_total / self.cuotas
+        if monto_cuota == 0: return 0
+        return math.ceil(self.saldo_restante / monto_cuota)
 
     # Relaciones
     cliente = relationship("Cliente", back_populates="contratos")
     producto = relationship("Producto", back_populates="contrato")
+    usuario = relationship("Usuario")
     abonos = relationship("Abono", back_populates="contrato")
 
 class Abono(Base):
@@ -80,7 +94,7 @@ class Abono(Base):
     id = Column(Integer, primary_key=True, index=True)
     contrato_id = Column(Integer, ForeignKey("contratos.id"))
     monto_pagado = Column(Float)
-    fecha_pago = Column(DateTime, default=datetime.datetime.utcnow)
+    fecha_pago = Column(DateTime, default=datetime.datetime.now)
     registrado_por = Column(Integer, ForeignKey("usuarios.id"))
     createdAt = Column(DateTime, default=datetime.datetime.utcnow)
 
